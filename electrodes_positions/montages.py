@@ -10,6 +10,7 @@ from .utils.insert_points import closest_faces
 from .utils.point_picking import optimal_sagittal_plane
 from .utils.point_picking import compute_path
 from .utils.mesh_utils import extract_submesh
+from .exceptions import PathNotFoundError, MeshGeometryError, ConvergenceError
 
 _all_montages = {
     '10-20':['Fp1', 'Fp2', 'F7', 'F3', 'Fz', 'F4', 'F8', 'T7', 'C3', 'Cz', 'C4', 'T8', 'P7', 'P3', 'Pz', 'P4', 'P8', 'O1', 'O2'],
@@ -135,7 +136,8 @@ def get_upper_path(vertices, faces, path_plane_normal, start_point, end_point, l
     R = create_rotation_matrix(separation_plane, target = 'z')
     vertices = (R@vertices.T).T
     
-    assert np.isclose(vertices[end_point, 2], vertices[start_point, 2]), 'Rotation did not produce the correct result, proceeding from here may lead to errors'
+    if not np.isclose(vertices[end_point, 2], vertices[start_point, 2]):
+        raise MeshGeometryError('Rotation did not produce the correct result, proceeding from here may lead to errors')
     
     plane_center = vertices[[end_point, start_point]].mean(axis = 0)
     
@@ -188,7 +190,7 @@ def get_upper_path(vertices, faces, path_plane_normal, start_point, end_point, l
         start_segments = np.all(np.isclose(path, vertices[start_point], rtol = rtol), axis = -1)
         num_start = start_segments.sum()
         if iter > 1000:
-            raise BaseException('Cannot find a single starting point! Either try increasing the maximum number of iteration to find the optimal rtol, or check somewhere else for errors.')
+            raise PathNotFoundError('Cannot find a single starting point! Either try increasing the maximum number of iteration to find the optimal rtol, or check somewhere else for errors.')
     
     # find rtol such that there is only a single ending point
     rtol = 1e-20
@@ -220,7 +222,7 @@ def get_upper_path(vertices, faces, path_plane_normal, start_point, end_point, l
         end_segments = np.all(np.isclose(path, vertices[start_point], rtol = rtol), axis = -1)
         num_start = end_segments.sum()
         if iter > 1000:
-            raise BaseException('Cannot find a single ending point! Either try increasing the maximum number of iteration to find the optimal rtol, or check somewhere else for errors.')
+            raise PathNotFoundError('Cannot find a single ending point! Either try increasing the maximum number of iteration to find the optimal rtol, or check somewhere else for errors.')
     
     assert start_segments.sum() == 1, f'There should be only one starting point in the path, found {start_segments.sum()} instead'
     assert end_segments.sum() == 1, f'There should be only one ending point in the path, found {end_segments.sum()} instead'
@@ -1320,7 +1322,7 @@ def create_random_montage(vertices, faces, fiducials,  min_dist = None, num_elec
     elif all_landmarks['Cz'] in all_comp[1]:
         to_be_removed = list(all_comp[0])
     else:
-        raise BaseException('something weird happened...')
+        raise MeshGeometryError('Cz does not belong to either of the two largest connected components after cutting the mesh along the lower landmark line; the mesh or the landmarks are probably malformed.')
 
     submesh = np.setdiff1d(np.arange(len(vertices)), to_be_removed)
 

@@ -1,5 +1,6 @@
 import numpy as np
 from .mesh_utils import edge_lengths
+from ..exceptions import MeshGeometryError
 
 def add_internal_points(vertices, faces, sampled_points, sampled_faces, face_tracker = None):
     # add sampled points and faces to the mesh
@@ -50,7 +51,7 @@ def find_close_points(vertices, points):
         which_close = np.isclose(vertices[np.newaxis],points[:,np.newaxis], rtol = rtol).all(axis = -1)
         
         if iter>1000:
-            raise BaseException('There may be a double vertex, check the mesh!')
+            raise MeshGeometryError('There may be a double vertex, check the mesh!')
     
     return which_close
 

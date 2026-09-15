@@ -2,6 +2,7 @@
 from scipy.optimize import minimize
 import autograd.numpy as np
 from autograd import grad
+from .exceptions import CoregistrationError
 
 
 def standardize_fiducials(LPA, RPA, NAS, scale_y = False, shear_y = False):
@@ -287,7 +288,7 @@ def coregister_to_mesh(vertices, faces, electrode_positions, DoF = 7, projection
     res = minimize(objective, init, jac = grad(objective))
     
     if not res.success:
-        raise BaseException(f'Optimization terminated unsuccesfully with status {res.status}, and message "{res.message}"')
+        raise CoregistrationError(f'Optimization terminated unsuccessfully with status {res.status}, and message "{res.message}"')
     
     # apply optimal transformations to the positions
     R,t = make_trans(res.x)
