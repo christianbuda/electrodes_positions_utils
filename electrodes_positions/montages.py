@@ -274,9 +274,15 @@ def get_upper_path(vertices, faces, path_plane_normal, start_point, end_point, l
     
     return path, path_faces
 
-def find_Cz(vertices, faces, fiducials, epsilon = 1e-5, verbose = False):
+def find_Cz(vertices, faces, fiducials, epsilon = 1e-5, max_iter = 50, oscillation_tol = 2, verbose = False):
     # find Cz as the midpoint between LPA and RPA, and NAS and IN
     # uses an iterative method to find the optimal midpoint
+
+    # the iteration is not guaranteed to converge: on a discrete mesh the 50% point of the
+    # cut moves in finite jumps as the cutting plane rotates, so Cz can end up in a 2-cycle
+    # (jumping back and forth between two nearby points) that never reaches epsilon.
+    # max_iter bounds the loop; a 2-cycle narrower than oscillation_tol (in mesh units,
+    # normally mm) is a discretization artifact and is resolved by taking its midpoint.
 
     RPA_idx, LPA_idx, NAS_idx, IN_idx = fiducials
     
@@ -287,13 +293,21 @@ def find_Cz(vertices, faces, fiducials, epsilon = 1e-5, verbose = False):
 
     # initialization: Cz as NAS-IN midpoint
     path, path_faces = get_upper_path(vertices, faces, optimal_sagittal_plane(NAS, IN, RPA, LPA), start_point=IN_idx, end_point=NAS_idx)
-    Cz, _ = length_percentiles([50], path, path_faces)
+    Cz, Cz_face = length_percentiles([50], path, path_faces)
 
     prev_Cz = Cz-100
+    prev_Cz_face = Cz_face
+    # iterates are kept to tell a 2-cycle apart from an iteration that is simply still moving
+    Cz_history = [Cz]
     iter = 0
     while np.linalg.norm(Cz-prev_Cz)>epsilon:
+        if iter >= max_iter:
+            Cz, Cz_face = _resolve_Cz_oscillation(Cz_history, Cz_face, prev_Cz_face, vertices, faces, max_iter, oscillation_tol)
+            break
+        
         iter += 1
         prev_Cz = Cz
+        prev_Cz_face = Cz_face
         
         if iter%2 == 0:
             plane_normal = np.cross(IN-Cz, NAS-Cz)[0]
@@ -306,11 +320,39 @@ def find_Cz(vertices, faces, fiducials, epsilon = 1e-5, verbose = False):
             
         path, path_faces = get_upper_path(vertices, faces, plane_normal, start_point=start_point, end_point=end_point)
         Cz, Cz_face = length_percentiles([50], path, path_faces)
+        Cz_history.append(Cz)
         
         if verbose:
             print(f'iter {iter}, tol {np.linalg.norm(Cz-prev_Cz)}')
     
     return Cz[0], Cz_face
+
+
+def _resolve_Cz_oscillation(Cz_history, Cz_face, prev_Cz_face, vertices, faces, max_iter, oscillation_tol):
+    # called by find_Cz() when the iteration hits max_iter without converging
+    # returns the best Cz estimate if the failure is a harmless 2-cycle, raises otherwise
+
+    Cz = Cz_history[-1]
+    prev_Cz = Cz_history[-2]
+    
+    # 2-cycle signature: iterates two steps apart nearly coincide, consecutive ones do not
+    step = np.linalg.norm(Cz - prev_Cz)
+    cycle = np.linalg.norm(Cz - Cz_history[-3]) if len(Cz_history) > 2 else np.inf
+    
+    if cycle > 0.1*step:
+        raise ConvergenceError(f'find_Cz did not converge in {max_iter} iterations and the iterates are not oscillating between two points (last step {step:.3g}, distance to the iterate two steps back {cycle:.3g}). Check the mesh and the fiducials.')
+    
+    if step > oscillation_tol:
+        raise ConvergenceError(f'find_Cz is oscillating between two points {step:.3g} apart, above oscillation_tol = {oscillation_tol}. Such a wide oscillation is not a discretization artifact: check the mesh and the fiducials.')
+    
+    print(f'WARNING: find_Cz did not converge in {max_iter} iterations, it is oscillating between two points {step:.3g} apart (within oscillation_tol = {oscillation_tol}). This is a mesh discretization artifact; returning the midpoint of the two.')
+    
+    Cz = (Cz + prev_Cz)/2
+    # the midpoint lies on neither of the two faces, keep the closest of the two
+    candidate_faces = np.concatenate([Cz_face, prev_Cz_face])
+    Cz_face = candidate_faces[closest_faces(Cz, vertices, faces[candidate_faces], return_faces = True)[1]]
+    
+    return Cz, Cz_face
 
 
 def path_length(path):
