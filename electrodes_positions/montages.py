@@ -69,7 +69,8 @@ def length_percentiles(percentiles, path, path_faces):
     # the face corresponding to each segment is tracked and returned along with the point
 
     percentiles = np.array(percentiles)
-    assert np.all(percentiles!=0) or np.all(percentiles!=100), 'Percentiles should contain values strictly in (0,100), edge cases should be treated separately.'
+    if not (np.all(percentiles!=0) and np.all(percentiles!=100)):
+        raise ValueError('Percentiles should contain values strictly in (0,100), edge cases should be treated separately.')
 
     # vectors corresponding to each segment
     segment_vectors = np.diff(path, axis = 0, prepend = [path[0]])
@@ -219,7 +220,7 @@ def get_upper_path(vertices, faces, path_plane_normal, start_point, end_point, l
                 rtol = (prev_rtol + rtol)/2
                 prev_rtol = 2*rtol-prev_rtol
                 
-        end_segments = np.all(np.isclose(path, vertices[start_point], rtol = rtol), axis = -1)
+        end_segments = np.all(np.isclose(path, vertices[end_point], rtol = rtol), axis = -1)
         num_start = end_segments.sum()
         if iter > 1000:
             raise PathNotFoundError('Cannot find a single ending point! Either try increasing the maximum number of iteration to find the optimal rtol, or check somewhere else for errors.')
