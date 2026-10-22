@@ -1,3 +1,5 @@
 electrodes_positions.egg-info
 __pycache__
 .vscode
+.pixi/
+.pytest_cache/

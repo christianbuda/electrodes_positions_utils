@@ -162,7 +162,7 @@ def make_affine_transform(params):
 
     R = np.zeros((3,3))
 
-    R = R + scale_x*scale_mask_x + scale_y*scale_mask_y + scale_z*scale_mask_z + trasl_x*trasl_mask_x + trasl_y*trasl_mask_y + trasl_z*trasl_mask_z + shear_xy*shear_mask_xy + shear_xz*shear_mask_xz + shear_yx*shear_mask_yx + shear_yz*shear_mask_yz + shear_zx*shear_mask_zx + shear_zy*shear_mask_zy
+    R = R + scale_x*scale_mask_x + scale_y*scale_mask_y + scale_z*scale_mask_z + shear_xy*shear_mask_xy + shear_xz*shear_mask_xz + shear_yx*shear_mask_yx + shear_yz*shear_mask_yz + shear_zx*shear_mask_zx + shear_zy*shear_mask_zy
     t = trasl_x*trasl_mask_x + trasl_y*trasl_mask_y + trasl_z*trasl_mask_z
     
     return R,t
@@ -517,10 +517,14 @@ def create_rotation_matrix(v, target = 'z'):
     # Compute rotation axis (cross product of v and target)
     axis = np.cross(v, target)
     axis_norm = np.linalg.norm(axis)
+    if axis_norm < 1e-12:
+        # Opposite vectors need a perpendicular axis for the 180-degree turn.
+        axis = np.cross(target, np.eye(3)[np.argmin(np.abs(target))])
+        axis_norm = np.linalg.norm(axis)
     axis /= axis_norm  # Normalize rotation axis
     
     # Compute rotation angle
-    theta = np.arccos(np.dot(v, target)/np.linalg.norm(target))
+    theta = np.arccos(np.clip(np.dot(v, target)/np.linalg.norm(target), -1, 1))
     
     
     # as described in https://en.wikipedia.org/wiki/Rodrigues%27_rotation_formula
@@ -574,11 +578,14 @@ def create_rotation_matrices(v, target = 'z'):
     # Compute rotation axes (cross product of v and target)
     axes = np.cross(v, target)
     axes_norm = np.linalg.norm(axes, axis = 1)
-    axes_norm += np.isclose(axes_norm, 0)/100
+    # A perpendicular fallback gives identity at 0 degrees and a valid half-turn at 180.
+    fallback_axis = np.cross(target, np.eye(3)[np.argmin(np.abs(target))])
+    axes = np.where((axes_norm < 1e-12)[:,np.newaxis], fallback_axis, axes)
+    axes_norm = np.linalg.norm(axes, axis = 1)
     axes /= axes_norm[...,np.newaxis]  # Normalize rotation axis
     
     # Compute rotation angle
-    thetas = np.arccos(np.dot(v, target))[...,np.newaxis, np.newaxis]
+    thetas = np.arccos(np.clip(np.dot(v, target), -1, 1))[...,np.newaxis, np.newaxis]
     
     # as described in https://en.wikipedia.org/wiki/Rodrigues%27_rotation_formula
     R = axes[:, 2, np.newaxis, np.newaxis] * np.array([[[0,-1,0], [1,0,0], [0,0,0]]]) + axes[:, 1, np.newaxis, np.newaxis] * np.array([[[0,0,1], [0,0,0], [-1,0,0]]]) + axes[:, 0, np.newaxis, np.newaxis] * np.array([[[0,0,0], [0,0,-1], [0,1,0]]])

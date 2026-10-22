@@ -45,7 +45,7 @@ def reorder_path(path, path_faces, start, end, rtol = 1e-5):
 
     uninserted[start[0][0]] = False
     
-    for i in range(2,path.shape[0]):
+    for i in range(2,path.shape[0]+1):
         if rtol is not None:
             where_next = np.nonzero(np.all(np.isclose(path[uninserted], reordered_path[i-1], rtol = rtol), axis = -1))
         else:
@@ -69,8 +69,8 @@ def length_percentiles(percentiles, path, path_faces):
     # the face corresponding to each segment is tracked and returned along with the point
 
     percentiles = np.array(percentiles)
-    if not (np.all(percentiles!=0) and np.all(percentiles!=100)):
-        raise ValueError('Percentiles should contain values strictly in (0,100), edge cases should be treated separately.')
+    if not np.all(np.isfinite(percentiles) & (percentiles > 0) & (percentiles < 100)):
+        raise ValueError('Percentiles must be finite values strictly in (0,100), edge cases should be treated separately.')
 
     # vectors corresponding to each segment
     segment_vectors = np.diff(path, axis = 0, prepend = [path[0]])

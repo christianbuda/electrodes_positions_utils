@@ -199,6 +199,8 @@ def add_points(vertices, faces, sampled_points, sampled_faces, return_face_track
     nfaces = len(faces)
     
     if return_face_tracker and (face_tracker is None):
+        from mesh_poisson_disk_sampling import FaceTracker
+
         face_tracker = FaceTracker(nfaces)
     
     which_vertex = np.any(find_close_points(vertices, sampled_points), axis = -1)

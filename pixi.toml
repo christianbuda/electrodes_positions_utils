@@ -1,0 +1,15 @@
+[workspace]
+name = "electrodes-positions"
+channels = ["conda-forge"]
+platforms = ["linux-64"]
+
+[dependencies]
+python = "3.11.*"
+pytest = ">=8,<9"
+
+[pypi-dependencies]
+electrodes_positions = { path = ".", editable = true }
+mesh_poisson_disk_sampling = { git = "https://github.com/christianbuda/mesh_poisson_disk_sampling", rev = "a62ac25bffde4b51f6b5ecdb89acd33d55e4efc2" }
+
+[tasks]
+test = "python -m pytest"

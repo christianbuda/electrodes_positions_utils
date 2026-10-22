@@ -7,6 +7,19 @@ to install run (in order):
 
 To use:
 
-```from electrodes_positions import create_standard_montage```
+```from electrodes_positions.montages import create_standard_montage```
 
 see the examples for more
+
+## Development with Pixi
+
+On Linux, install the locked environment and run the tests:
+
+```sh
+pixi install --locked
+pixi run test
+```
+
+The environment installs this package in editable mode, so code changes are
+available immediately. `pixi.lock` records the resolved dependencies; the sampling
+library is pinned to a Git commit in `pixi.toml`.
