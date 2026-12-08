@@ -507,6 +507,8 @@ def create_standard_montage(vertices, faces, fiducials, system = '10-10', return
     center_point = all_landmarks['Cz']
     plane_normal = np.cross(vertices[start_point]-vertices[center_point], vertices[end_point]-vertices[center_point])
     path, path_faces = get_upper_path(vertices, faces, path_plane_normal=plane_normal, start_point=start_point, end_point=end_point)
+    # Lower-row offsets use the full T8-Cz-T7 arc, before selecting either half.
+    ten_percent = path_length(path)/10
     path, path_faces = halve_path(vertices[center_point], path, path_faces, half = 'last')
     el_position, el_faces = length_percentiles([12.5, 25, 37.5, 50, 62.5, 75, 87.5], path, path_faces)
 
@@ -518,8 +520,6 @@ def create_standard_montage(vertices, faces, fiducials, system = '10-10', return
     #####################
     # add positions below Oz
     names = ['T10_line', 'T10h_line', 'T9h_line', 'T9_line']
-    # store 10% of the length of the previous (upper) path
-    ten_percent = path_length(path)/10
 
     path, path_faces = get_upper_path(vertices, faces, path_plane_normal=plane_normal, start_point=start_point, end_point=end_point, lower = True)
 
@@ -1081,7 +1081,8 @@ def create_standard_montage(vertices, faces, fiducials, system = '10-10', return
     
 def create_custom_montage(vertices, faces, fiducials, subdivisions = None, percentage = None, return_indices = False, return_landmarks = True):
     # creates a custom subdivided montage, starting from the 10-10 system (i.e. subdivisions = 1)
-    # subdivisions = 2 coincides with the 10-5 system
+    # subdivisions = 2 gives a 329-position grid, not the standard 345-position 10-5-full montage:
+    # short anterior/posterior arcs have fewer samples.
     # subdivisions = 3 would be the 10-3.3 system
     # subdivisions = 4 would be the 10-2.5 system
     
