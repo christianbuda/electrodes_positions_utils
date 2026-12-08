@@ -1,5 +1,9 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
+import trimesh
+from scipy.spatial import cKDTree
 
 from electrodes_positions.montages import length_percentiles
 from electrodes_positions import montages
@@ -19,43 +23,31 @@ def test_length_percentiles_interpolates_and_tracks_faces():
     np.testing.assert_array_equal(faces, [3, 8])
 
 
-def test_standard_lower_offsets_use_full_upper_arc(monkeypatch):
-    upper = np.array([[0., 0, 0], [60, 0, 0], [100, 0, 0]])
-    lower = np.array([[0., 0, 0], [200, 0, 0]])
-    lower_percentiles = []
-
-    class LowerOffsetsReached(Exception):
-        pass
-
-    def get_path(*args, **kwargs):
-        path = lower if kwargs.get("lower", False) else upper
-        return path, np.zeros(len(path) - 1, dtype=int)
-
-    def insert(vertices, faces, points, point_faces):
-        indices = np.arange(len(vertices), len(vertices) + len(points))
-        return np.concatenate([vertices, points]), faces, indices
-
-    def sample(percentiles, path, path_faces):
-        if path is lower:
-            lower_percentiles.extend(percentiles)
-            raise LowerOffsetsReached
-        return length_percentiles(percentiles, path, path_faces)
-
-    monkeypatch.setattr(montages, "find_Cz", lambda *a, **k: (upper[1], 0))
-    monkeypatch.setattr(montages, "get_upper_path", get_path)
-    monkeypatch.setattr(montages, "add_points", insert)
-    monkeypatch.setattr(montages, "length_percentiles", sample)
-    # Unequal halves ensure the offset cannot accidentally use one hemisphere.
-    monkeypatch.setattr(
-        montages, "halve_path",
-        lambda point, path, faces, half: (
-            (path[:2], faces[:1]) if half == "first" else (path[1:], faces[1:])
-        ),
+def test_custom_subdivision_two_is_nested_in_standard():
+    mesh_path = (
+        Path(__file__).resolve().parents[1]
+        / "electrodes_positions/examples/outer_skin.stl"
     )
-    with pytest.raises(LowerOffsetsReached):
-        montages.create_standard_montage(
-            np.zeros((4, 3)), np.array([[0, 1, 2]]), [0, 1, 2, 3],
-        )
-
-    # 10 units along a 200-unit lower arc correspond to 5%, not 2%.
-    np.testing.assert_allclose(lower_percentiles, [5, 2.5, 97.5, 95])
+    mesh = trimesh.load(mesh_path)
+    # Manually selected, mesh-projected RPA, LPA, NAS, IN from the example notebook.
+    landmarks = [
+        [68.39643860, -4.20798540, -31.72146225],
+        [-80.22709656, -4.98303986, -20.71247101],
+        [-5.07416534, 80.92662048, -2.06933212],
+        [4.56930161, -101.98337555, -8.66051769],
+    ]
+    landmark_distances, fiducials = cKDTree(mesh.vertices).query(landmarks)
+    np.testing.assert_allclose(landmark_distances, 0, atol=1e-6)
+    standard = montages.create_standard_montage(
+        mesh.vertices.copy(), mesh.faces.copy(), fiducials, system="10-5-full",
+    )
+    custom, = montages.create_custom_montage(
+        mesh.vertices.copy(), mesh.faces.copy(), fiducials,
+        subdivisions=2, return_landmarks=False,
+    )
+    standard_positions = np.array(list(standard.values()))
+    assert standard_positions.shape == (345, 3)
+    assert custom.shape == (329, 3)
+    distances, indices = cKDTree(standard_positions).query(custom)
+    np.testing.assert_allclose(distances, 0, atol=1e-3)  # 1 micrometre in this mm mesh.
+    assert len(np.unique(indices)) == len(custom)
